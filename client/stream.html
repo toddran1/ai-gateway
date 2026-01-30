@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Gateway Stream Client</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background: #0b0f14;
+      color: #e6edf3;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 20px; margin: 0 0 12px; letter-spacing: 0.2px; }
+
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px; }
+
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      resize: vertical;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid #223042;
+      background: #0f1620;
+      color: #e6edf3;
+      outline: none;
+      font-size: 14px;
+      line-height: 1.35;
+    }
+    textarea:focus { border-color: #3b82f6; }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid #223042;
+      background: #101a27;
+      color: #e6edf3;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    button:hover { border-color: #3b82f6; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    input, select {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid #223042;
+      background: #0f1620;
+      color: #e6edf3;
+      outline: none;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .panel {
+      border: 1px solid #223042;
+      border-radius: 16px;
+      background: #0f1620;
+      padding: 14px;
+      min-height: 240px;
+    }
+
+    .meta {
+      font-size: 12px;
+      color: #9fb0c0;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .hint { font-size: 12px; color: #9fb0c0; margin-top: 10px; }
+    .error { color: #ff8b8b; font-weight: 700; }
+    .ok { color: #8bffb0; font-weight: 700; }
+
+    .cite-title {
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cite-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .cite-card {
+      border: 1px solid #223042;
+      border-radius: 14px;
+      padding: 10px;
+      background: #0b1220;
+    }
+
+    .cite-head {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: baseline;
+      color: #9fb0c0;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    .chip {
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid #223042;
+      background: #0f1620;
+      color: #cfe3ff;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .dist {
+      color: #9fb0c0;
+      font-size: 12px;
+    }
+
+    .cite-body {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #e6edf3;
+      opacity: 0.95;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>AI Gateway — Streaming Client (Chat + RAG)</h1>
+
+    <div class="row">
+      <textarea id="prompt">What services does Prime Shine offer and where?</textarea>
+
+      <div class="controls">
+        <select id="mode">
+          <option value="rag">RAG Stream</option>
+          <option value="chat">Chat Stream</option>
+        </select>
+
+        <input id="baseUrl" value="http://127.0.0.1:8000" />
+        <input id="model" value="qwen2.5" />
+        <input id="topk" value="4" />
+
+        <input id="requestId" value="ui-001" />
+        <button id="btnStart">Start Stream</button>
+        <button id="btnStop" disabled>Stop</button>
+      </div>
+
+      <div class="hint">
+        RAG Stream: <code>/v1/rag/query/stream</code> (shows citations + streams answer).<br/>
+        Chat Stream: <code>/v1/chat/stream</code> (streams answer only).
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Output -->
+      <div class="panel">
+        <div class="meta">
+          <div>Status: <span id="status" class="ok">idle</span></div>
+          <div>Request ID: <span id="rid">-</span></div>
+          <div>Mode: <span id="modeLabel">rag</span></div>
+        </div>
+        <pre id="output"></pre>
+        <div id="err" class="error"></div>
+      </div>
+
+      <!-- Citations -->
+      <div class="panel">
+        <div class="cite-title">
+          <span>Citations</span>
+          <button id="btnClearCites" style="padding:6px 10px; font-weight:700;">Clear</button>
+        </div>
+        <div class="cite-list" id="citeList"></div>
+        <div class="hint" style="margin-top: 10px;">
+          Citations appear only in RAG mode (sent before token streaming).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const promptEl = document.getElementById("prompt");
+    const baseUrlEl = document.getElementById("baseUrl");
+    const requestIdEl = document.getElementById("requestId");
+    const btnStart = document.getElementById("btnStart");
+    const btnStop = document.getElementById("btnStop");
+    const outputEl = document.getElementById("output");
+    const statusEl = document.getElementById("status");
+    const ridEl = document.getElementById("rid");
+    const errEl = document.getElementById("err");
+
+    const modeEl = document.getElementById("mode");
+    const modeLabelEl = document.getElementById("modeLabel");
+    const modelEl = document.getElementById("model");
+    const topkEl = document.getElementById("topk");
+
+    const citeListEl = document.getElementById("citeList");
+    const btnClearCites = document.getElementById("btnClearCites");
+
+    let controller = null;
+
+    function setStatus(text, isOk = true) {
+      statusEl.textContent = text;
+      statusEl.className = isOk ? "ok" : "error";
+    }
+
+    function resetUI() {
+      outputEl.textContent = "";
+      errEl.textContent = "";
+      ridEl.textContent = "-";
+      // don’t auto-clear citations on every run; users might compare
+    }
+
+    function clearCitations() {
+      citeListEl.innerHTML = "";
+    }
+
+    btnClearCites.addEventListener("click", clearCitations);
+
+    function appendText(text) {
+      outputEl.textContent += text;
+    }
+
+    // SSE parser: blocks separated by \n\n; gather all "data: ..." lines
+    function parseSseChunks(buffer) {
+      const events = [];
+      let idx;
+      while ((idx = buffer.indexOf("\n\n")) !== -1) {
+        const rawEvent = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+
+        const lines = rawEvent.split("\n");
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            events.push(line.slice(6));
+          }
+        }
+      }
+      return { events, rest: buffer };
+    }
+
+    function renderCitations(citations) {
+      if (!Array.isArray(citations) || citations.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "hint";
+        empty.textContent = "No citations returned.";
+        citeListEl.appendChild(empty);
+        return;
+      }
+
+      for (const c of citations) {
+        const card = document.createElement("div");
+        card.className = "cite-card";
+
+        const head = document.createElement("div");
+        head.className = "cite-head";
+
+        const docId = (c.metadata && (c.metadata.doc_id || c.metadata.source)) ? (c.metadata.doc_id || c.metadata.source) : "unknown";
+        const chunkIndex = c.metadata && (c.metadata.chunk_index !== undefined) ? String(c.metadata.chunk_index) : "?";
+        const dist = (typeof c.distance === "number") ? c.distance.toFixed(4) : String(c.distance ?? "?");
+
+        const chip1 = document.createElement("span");
+        chip1.className = "chip";
+        chip1.textContent = `doc: ${docId}`;
+
+        const chip2 = document.createElement("span");
+        chip2.className = "chip";
+        chip2.textContent = `chunk: ${chunkIndex}`;
+
+        const distEl = document.createElement("span");
+        distEl.className = "dist";
+        distEl.textContent = `distance: ${dist}`;
+
+        head.appendChild(chip1);
+        head.appendChild(chip2);
+        head.appendChild(distEl);
+
+        const body = document.createElement("div");
+        body.className = "cite-body";
+        body.textContent = c.chunk || "";
+
+        card.appendChild(head);
+        card.appendChild(body);
+        citeListEl.appendChild(card);
+      }
+    }
+
+    async function startStream() {
+      resetUI();
+      setStatus("connecting...");
+      btnStart.disabled = true;
+      btnStop.disabled = false;
+
+      const baseUrl = baseUrlEl.value.replace(/\/$/, "");
+      const requestId = requestIdEl.value.trim() || `ui-${Date.now()}`;
+      const mode = modeEl.value; // "rag" or "chat"
+      const model = modelEl.value.trim() || "qwen2.5";
+      const topK = Number(topkEl.value || "4");
+
+      modeLabelEl.textContent = mode;
+      ridEl.textContent = requestId;
+
+      controller = new AbortController();
+
+      const endpoint = (mode === "rag") ? "/v1/rag/query/stream" : "/v1/chat/stream";
+
+      const body =
+        (mode === "rag")
+          ? { question: promptEl.value, top_k: topK, model, temperature: 0.2 }
+          : { messages: [{ role: "user", content: promptEl.value }], model, temperature: 0.2 };
+
+      try {
+        const res = await fetch(`${baseUrl}${endpoint}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-request-id": requestId
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+
+        if (!res.ok) {
+          setStatus(`http ${res.status}`, false);
+          errEl.textContent = await res.text();
+          return;
+        }
+
+        setStatus("streaming...");
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const { events, rest } = parseSseChunks(buffer);
+          buffer = rest;
+
+          for (const e of events) {
+            try {
+              const msg = JSON.parse(e);
+
+              if (msg.type === "start") {
+                if (msg.request_id) ridEl.textContent = msg.request_id;
+              } else if (msg.type === "citations") {
+                // RAG only
+                renderCitations(msg.citations);
+              } else if (msg.type === "delta") {
+                appendText(msg.text || "");
+              } else if (msg.type === "error") {
+                setStatus("error", false);
+                errEl.textContent = `${msg.code || "ERROR"}: ${msg.message || "stream failed"}`;
+              } else if (msg.type === "done") {
+                setStatus("done");
+              }
+            } catch {
+              // If server ever sends non-JSON, append it
+              appendText(e);
+            }
+          }
+        }
+
+        if (statusEl.textContent === "streaming...") {
+          setStatus("done");
+        }
+      } catch (err) {
+        if (err.name === "AbortError") {
+          setStatus("stopped");
+        } else {
+          setStatus("error", false);
+          errEl.textContent = String(err);
+        }
+      } finally {
+        btnStart.disabled = false;
+        btnStop.disabled = true;
+        controller = null;
+      }
+    }
+
+    function stopStream() {
+      if (controller) controller.abort();
+    }
+
+    btnStart.addEventListener("click", startStream);
+    btnStop.addEventListener("click", stopStream);
+
+    // Small UI nicety: set placeholder defaults depending on mode
+    modeEl.addEventListener("change", () => {
+      const mode = modeEl.value;
+      modeLabelEl.textContent = mode;
+      if (mode === "rag") {
+        if (!promptEl.value.trim()) promptEl.value = "What does doc-1 say?";
+      } else {
+        if (!promptEl.value.trim()) promptEl.value = "Write 5 short bullet points about AI engineering.";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+Walk through the numbered flow:
+
+Client → Gateway
+POST /v1/rag/query/stream with request_id
+
+Gateway → RAG pipeline
+Decides this is a RAG request
+
+RAG → Vector DB (Chroma)
+Embed question, retrieve top-k chunks
+
+Vector DB → RAG
+Return nearest neighbors + metadata
+
+RAG → LLM (Ollama)
+Build grounded prompt using retrieved context
+
+LLM → Gateway
+Stream token deltas
+
+Gateway → Client
+SSE stream:
+
+citations (first)
+
+delta tokens
+
+done
